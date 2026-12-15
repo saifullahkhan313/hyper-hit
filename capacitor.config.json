@@ -1,0 +1,9 @@
+{
+  "appId": "com.saifikhan.hyperhit",
+  "appName": "Hyper Hit",
+  "webDir": "www",
+  "backgroundColor": "#04120d",
+  "android": {
+    "allowMixedContent": false
+  }
+}
