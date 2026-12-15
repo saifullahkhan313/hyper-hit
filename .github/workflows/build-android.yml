@@ -39,21 +39,24 @@ jobs:
       - name: Configure AdMob App ID & Fullscreen Orientation in AndroidManifest.xml
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
-          # Lock portrait orientation
           sed -i 's/android:name=".MainActivity"/android:name=".MainActivity" android:screenOrientation="portrait"/g' "$MANIFEST"
-          # Inject AdMob APPLICATION_ID meta-data before </application>
           META_TAG="<meta-data android:name=\"com.google.android.gms.ads.APPLICATION_ID\" android:value=\"${ADMOB_APP_ID}\"\/>"
           sed -i "s|<\/application>|    ${META_TAG}\n    <\/application>|g" "$MANIFEST"
 
-      - name: Apply Custom icon-512.png as Android App Icon
+      - name: Convert & Apply Custom icon-512.png as Valid Android App Icons
         run: |
           if [ -f "www/icon-512.png" ]; then
+            sudo apt-get update && sudo apt-get install -y imagemagick
             rm -rf android/app/src/main/res/mipmap-anydpi-v26
-            for dir in android/app/src/main/res/mipmap-*; do
-              rm -f "$dir"/ic_launcher*.webp "$dir"/ic_launcher*.png
-              cp www/icon-512.png "$dir/ic_launcher.png"
-              cp www/icon-512.png "$dir/ic_launcher_round.png"
-              cp www/icon-512.png "$dir/ic_launcher_foreground.png"
+            declare -A SIZES=( ["mipmap-mdpi"]=48 ["mipmap-hdpi"]=72 ["mipmap-xhdpi"]=96 ["mipmap-xxhdpi"]=144 ["mipmap-xxxhdpi"]=192 )
+            for dir in "${!SIZES[@]}"; do
+              TARGET="android/app/src/main/res/$dir"
+              mkdir -p "$TARGET"
+              rm -f "$TARGET"/ic_launcher*
+              SIZE=${SIZES[$dir]}
+              convert "www/icon-512.png" -resize "${SIZE}x${SIZE}!" PNG32:"$TARGET/ic_launcher.png"
+              convert "www/icon-512.png" -resize "${SIZE}x${SIZE}!" PNG32:"$TARGET/ic_launcher_round.png"
+              convert "www/icon-512.png" -resize "${SIZE}x${SIZE}!" PNG32:"$TARGET/ic_launcher_foreground.png"
             done
           fi
 
