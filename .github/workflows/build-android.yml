@@ -48,6 +48,7 @@ jobs:
       - name: Apply Custom icon-512.png as Android App Icon
         run: |
           if [ -f "www/icon-512.png" ]; then
+            rm -rf android/app/src/main/res/mipmap-anydpi-v26
             for dir in android/app/src/main/res/mipmap-*; do
               rm -f "$dir"/ic_launcher*.webp "$dir"/ic_launcher*.png
               cp www/icon-512.png "$dir/ic_launcher.png"
