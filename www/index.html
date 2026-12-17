@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+ <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -705,8 +705,8 @@ const AdManager = {
   launchAdShown: false,
   matchesCompleted: 0,
   lastAdTimestamp: 0,
-  MATCHES_PER_AD: 2,         // Show ad every 2nd match (Play Store & AdSense policy safe)
-  MIN_AD_COOLDOWN_MS: 45000, // Minimum 45 seconds between interstitial ads
+  MATCHES_PER_AD: 2,
+  MIN_AD_COOLDOWN_MS: 45000,
 
   init() {
     try {
@@ -729,12 +729,10 @@ const AdManager = {
           type: type,
           name: name,
           beforeAd: () => {
-            // Mute game sound while ad plays
             window._prevSoundState = soundEnabled;
             soundEnabled = false;
           },
           afterAd: () => {
-            // Restore sound state after ad closes
             if (typeof window._prevSoundState === 'boolean') {
               soundEnabled = window._prevSoundState;
             }
@@ -747,14 +745,12 @@ const AdManager = {
     } catch (e) {}
   },
 
-  // 1. Runs once after 5-second splash loading finishes
   onAppLoaded() {
     if (this.launchAdShown) return;
     this.launchAdShown = true;
     this.triggerBreak('start', 'app_launch_interstitial');
   },
 
-  // 2. Runs on Win or Lose every 2nd match
   onMatchComplete() {
     this.matchesCompleted++;
     if (this.matchesCompleted % this.MATCHES_PER_AD === 0) {
@@ -1156,11 +1152,15 @@ function resetPositions(scorer = null) {
   bottomPlayer.y = H - 95;
   bottomPlayer.prevX = bottomPlayer.x;
   bottomPlayer.prevY = bottomPlayer.y;
+  bottomPlayer.vx = 0;
+  bottomPlayer.vy = 0;
 
   topPlayer.x = W / 2;
   topPlayer.y = 95;
   topPlayer.prevX = topPlayer.x;
   topPlayer.prevY = topPlayer.y;
+  topPlayer.vx = 0;
+  topPlayer.vy = 0;
   topPlayer.hitCooldown = 0;
 
   bottomTouchId = null;
@@ -1201,8 +1201,12 @@ function resumeGame() {
   pauseOverlay.classList.add('hidden');
   bottomPlayer.prevX = bottomPlayer.x;
   bottomPlayer.prevY = bottomPlayer.y;
+  bottomPlayer.vx = 0;
+  bottomPlayer.vy = 0;
   topPlayer.prevX = topPlayer.x;
   topPlayer.prevY = topPlayer.y;
+  topPlayer.vx = 0;
+  topPlayer.vy = 0;
   bottomTouchId = null;
   topTouchId = null;
   lastFrameTime = performance.now();
@@ -1234,7 +1238,7 @@ resumeBtn.addEventListener('click', resumeGame);
 restartBtn.addEventListener('click', restartGame);
 menuBtn.addEventListener('click', goToMainMenu);
 
-// --- Input Handling (Fixed Multi-Touch Lock) ---
+// --- Input Handling (Fixed Multi-Touch Lock + Real-Time Swipe Velocity) ---
 function clampBottomPlayer(x, y) {
   const minX = borderThickness + bottomPlayer.radius;
   const maxX = W - borderThickness - bottomPlayer.radius;
@@ -1266,9 +1270,13 @@ function handleTouchStart(e) {
     if (ty >= H / 2 && bottomTouchId === null) {
       bottomTouchId = t.identifier;
       clampBottomPlayer(tx, ty);
+      bottomPlayer.vx = 0;
+      bottomPlayer.vy = 0;
     } else if (gameMode === '2P' && ty < H / 2 && topTouchId === null) {
       topTouchId = t.identifier;
       clampTopPlayer(tx, ty);
+      topPlayer.vx = 0;
+      topPlayer.vy = 0;
     }
   }
 }
@@ -1284,9 +1292,17 @@ function handleTouchMove(e) {
     const ty = t.clientY - rect.top;
 
     if (t.identifier === bottomTouchId) {
+      const oldX = bottomPlayer.x;
+      const oldY = bottomPlayer.y;
       clampBottomPlayer(tx, ty);
+      bottomPlayer.vx = (bottomPlayer.x - oldX) * 0.85;
+      bottomPlayer.vy = (bottomPlayer.y - oldY) * 0.85;
     } else if (gameMode === '2P' && t.identifier === topTouchId) {
+      const oldX = topPlayer.x;
+      const oldY = topPlayer.y;
       clampTopPlayer(tx, ty);
+      topPlayer.vx = (topPlayer.x - oldX) * 0.85;
+      topPlayer.vy = (topPlayer.y - oldY) * 0.85;
     }
   }
 }
@@ -1310,9 +1326,17 @@ canvas.addEventListener('mousemove', (e) => {
   const mx = e.clientX - rect.left;
   const my = e.clientY - rect.top;
   if (my >= H / 2) {
+    const oldX = bottomPlayer.x;
+    const oldY = bottomPlayer.y;
     clampBottomPlayer(mx, my);
+    bottomPlayer.vx = (bottomPlayer.x - oldX) * 0.85;
+    bottomPlayer.vy = (bottomPlayer.y - oldY) * 0.85;
   } else if (gameMode === '2P') {
+    const oldX = topPlayer.x;
+    const oldY = topPlayer.y;
     clampTopPlayer(mx, my);
+    topPlayer.vx = (topPlayer.x - oldX) * 0.85;
+    topPlayer.vy = (topPlayer.y - oldY) * 0.85;
   }
 });
 
@@ -1382,8 +1406,8 @@ function resolveCollision(mallet) {
         puck.vy -= (1 + restitution) * speedAlongNormal * ny;
       }
 
-      puck.vx += mallet.vx * 0.45;
-      puck.vy += mallet.vy * 0.45;
+      puck.vx += mallet.vx * 0.75;
+      puck.vy += mallet.vy * 0.75;
 
       const minBounce = (mallet === topPlayer && gameMode === '1P') ? diff.minShotSpeed : 6.2;
       const newSpeed = Math.hypot(puck.vx, puck.vy);
@@ -1453,16 +1477,20 @@ function update() {
   animTick += 0.08;
   if (shakeTime > 0) shakeTime--;
 
-  bottomPlayer.vx = bottomPlayer.x - bottomPlayer.prevX;
-  bottomPlayer.vy = bottomPlayer.y - bottomPlayer.prevY;
-  bottomPlayer.prevX = bottomPlayer.x;
-  bottomPlayer.prevY = bottomPlayer.y;
+  // Smooth velocity decay so both players keep strong swipe power
+  bottomPlayer.vx *= 0.65;
+  bottomPlayer.vy *= 0.65;
 
-  topPlayer.prevX = topPlayer.x;
-  topPlayer.prevY = topPlayer.y;
-  if (gameMode === '1P') updateOpponentBot();
-  topPlayer.vx = topPlayer.x - topPlayer.prevX;
-  topPlayer.vy = topPlayer.y - topPlayer.prevY;
+  if (gameMode === '1P') {
+    topPlayer.prevX = topPlayer.x;
+    topPlayer.prevY = topPlayer.y;
+    updateOpponentBot();
+    topPlayer.vx = topPlayer.x - topPlayer.prevX;
+    topPlayer.vy = topPlayer.y - topPlayer.prevY;
+  } else {
+    topPlayer.vx *= 0.65;
+    topPlayer.vy *= 0.65;
+  }
 
   puck.x += puck.vx;
   puck.y += puck.vy;
@@ -1555,7 +1583,6 @@ function checkWin(scorer) {
     subText.textContent = `Final Score: ${bottomPlayer.score} — ${topPlayer.score} (Target: ${winScore})`;
     overlay.classList.remove('hidden');
 
-    // Trigger policy-safe interstitial ad on Win or Lose (every 2nd match)
     AdManager.onMatchComplete();
   } else {
     playSound('goal');
@@ -1608,7 +1635,6 @@ function buildTableCache() {
     }
   }
 
-  // Royal Art-Deco Corner Trim Lines for Royal Emerald skin
   if (theme.isRoyal) {
     bgCacheCtx.save();
     bgCacheCtx.strokeStyle = 'rgba(250, 204, 21, 0.22)';
