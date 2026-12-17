@@ -849,6 +849,10 @@ let lastHitSoundTime = 0;
 let shakeTime = 0;
 let animTick = 0;
 
+// --- Multi-Touch Identifiers for smooth 2-Player Control ---
+let bottomTouchId = null;
+let topTouchId = null;
+
 // --- Difficulty Presets ---
 const DIFFICULTIES = {
   easy:   { botSpeed: 3.7, cooldown: 34, defendFactor: 0.30, minShotSpeed: 5.5 },
@@ -1158,6 +1162,9 @@ function resetPositions(scorer = null) {
   topPlayer.prevX = topPlayer.x;
   topPlayer.prevY = topPlayer.y;
   topPlayer.hitCooldown = 0;
+
+  bottomTouchId = null;
+  topTouchId = null;
 }
 
 // --- Match Control ---
@@ -1196,6 +1203,8 @@ function resumeGame() {
   bottomPlayer.prevY = bottomPlayer.y;
   topPlayer.prevX = topPlayer.x;
   topPlayer.prevY = topPlayer.y;
+  bottomTouchId = null;
+  topTouchId = null;
   lastFrameTime = performance.now();
   animFrameId = requestAnimationFrame(gameLoop);
 }
@@ -1225,7 +1234,7 @@ resumeBtn.addEventListener('click', resumeGame);
 restartBtn.addEventListener('click', restartGame);
 menuBtn.addEventListener('click', goToMainMenu);
 
-// --- Input Handling ---
+// --- Input Handling (Fixed Multi-Touch Lock) ---
 function clampBottomPlayer(x, y) {
   const minX = borderThickness + bottomPlayer.radius;
   const maxX = W - borderThickness - bottomPlayer.radius;
@@ -1244,26 +1253,56 @@ function clampTopPlayer(x, y) {
   topPlayer.y = Math.max(minY, Math.min(maxY, y));
 }
 
-function handleTouches(e) {
+function handleTouchStart(e) {
   if (!isPlaying || isPaused) return;
   e.preventDefault();
   const rect = canvas.getBoundingClientRect();
 
-  for (let i = 0; i < e.touches.length; i++) {
-    const t = e.touches[i];
+  for (let i = 0; i < e.changedTouches.length; i++) {
+    const t = e.changedTouches[i];
     const tx = t.clientX - rect.left;
     const ty = t.clientY - rect.top;
 
-    if (ty >= H / 2) {
+    if (ty >= H / 2 && bottomTouchId === null) {
+      bottomTouchId = t.identifier;
       clampBottomPlayer(tx, ty);
-    } else if (gameMode === '2P' && ty < H / 2) {
+    } else if (gameMode === '2P' && ty < H / 2 && topTouchId === null) {
+      topTouchId = t.identifier;
       clampTopPlayer(tx, ty);
     }
   }
 }
 
-canvas.addEventListener('touchstart', handleTouches, { passive: false });
-canvas.addEventListener('touchmove', handleTouches, { passive: false });
+function handleTouchMove(e) {
+  if (!isPlaying || isPaused) return;
+  e.preventDefault();
+  const rect = canvas.getBoundingClientRect();
+
+  for (let i = 0; i < e.changedTouches.length; i++) {
+    const t = e.changedTouches[i];
+    const tx = t.clientX - rect.left;
+    const ty = t.clientY - rect.top;
+
+    if (t.identifier === bottomTouchId) {
+      clampBottomPlayer(tx, ty);
+    } else if (gameMode === '2P' && t.identifier === topTouchId) {
+      clampTopPlayer(tx, ty);
+    }
+  }
+}
+
+function handleTouchEnd(e) {
+  for (let i = 0; i < e.changedTouches.length; i++) {
+    const t = e.changedTouches[i];
+    if (t.identifier === bottomTouchId) bottomTouchId = null;
+    if (t.identifier === topTouchId) topTouchId = null;
+  }
+}
+
+canvas.addEventListener('touchstart', handleTouchStart, { passive: false });
+canvas.addEventListener('touchmove', handleTouchMove, { passive: false });
+canvas.addEventListener('touchend', handleTouchEnd);
+canvas.addEventListener('touchcancel', handleTouchEnd);
 
 canvas.addEventListener('mousemove', (e) => {
   if (!isPlaying || isPaused || e.buttons !== 1) return;
