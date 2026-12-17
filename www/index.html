@@ -9,15 +9,6 @@
 <link rel="icon" type="image/png" href="icon-512.png">
 <link rel="apple-touch-icon" href="icon-512.png">
 
-<!-- Google AdSense / H5 Games Ad Placement API (Replace ca-pub-XXXXXXXXXXXXXXXX with your approved Publisher ID) -->
-<!--
-<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-XXXXXXXXXXXXXXXX" crossorigin="anonymous"></script>
--->
-<script>
-  window.adsbygoogle = window.adsbygoogle || [];
-  window.adBreak = window.adConfig = function(o) { window.adsbygoogle.push(o); };
-</script>
-
 <style>
   * {
     box-sizing: border-box;
@@ -700,61 +691,75 @@
 </div>
 
 <script>
-// --- Policy-Safe AdSense / H5 Games Ad Manager ---
+// --- Native Capacitor AdMob Manager (Test Mode) ---
 const AdManager = {
   launchAdShown: false,
   matchesCompleted: 0,
   lastAdTimestamp: 0,
-  MATCHES_PER_AD: 2,
-  MIN_AD_COOLDOWN_MS: 45000,
+  MATCHES_PER_AD: 2,         // Har 2nd match ke baad ad
+  MIN_AD_COOLDOWN_MS: 45000, // 45 seconds cooldown
+  IS_TESTING: true,          // Phone testing ke liye true (Play Store live ke waqt false karenge)
+  INTERSTITIAL_ID: 'ca-app-pub-3940256099942544/1033173712', // Google Official Test Interstitial ID
+  plugin: null,
+  initialized: false,
 
-  init() {
+  async init() {
     try {
-      if (typeof window.adConfig === 'function') {
-        window.adConfig({
-          preloadAdBreaks: 'on',
-          sound: 'on'
+      const cap = window.Capacitor;
+      if (cap && cap.Plugins && cap.Plugins.AdMob) {
+        this.plugin = cap.Plugins.AdMob;
+        await this.plugin.initialize({
+          requestTrackingAuthorization: false,
+          initializeForTesting: this.IS_TESTING
         });
+        this.initialized = true;
+        await this.preload();
       }
-    } catch (e) {}
+    } catch (e) {
+      console.warn('AdMob init skipped:', e);
+    }
   },
 
-  triggerBreak(type, name) {
+  async preload() {
+    if (!this.initialized || !this.plugin) return;
+    try {
+      await this.plugin.prepareInterstitial({
+        adId: this.INTERSTITIAL_ID,
+        isTesting: this.IS_TESTING
+      });
+    } catch (e) {
+      console.warn('AdMob preload error:', e);
+    }
+  },
+
+  async showInterstitial() {
     const now = Date.now();
+    if (!this.initialized || !this.plugin) return;
     if (now - this.lastAdTimestamp < this.MIN_AD_COOLDOWN_MS) return;
 
+    const prevSound = soundEnabled;
     try {
-      if (typeof window.adBreak === 'function') {
-        window.adBreak({
-          type: type,
-          name: name,
-          beforeAd: () => {
-            window._prevSoundState = soundEnabled;
-            soundEnabled = false;
-          },
-          afterAd: () => {
-            if (typeof window._prevSoundState === 'boolean') {
-              soundEnabled = window._prevSoundState;
-            }
-          },
-          adBreakDone: () => {
-            this.lastAdTimestamp = Date.now();
-          }
-        });
-      }
-    } catch (e) {}
+      soundEnabled = false;
+      await this.plugin.showInterstitial();
+      this.lastAdTimestamp = Date.now();
+    } catch (e) {
+      console.warn('AdMob show error:', e);
+    } finally {
+      soundEnabled = prevSound;
+      this.preload();
+    }
   },
 
   onAppLoaded() {
     if (this.launchAdShown) return;
     this.launchAdShown = true;
-    this.triggerBreak('start', 'app_launch_interstitial');
+    this.showInterstitial();
   },
 
   onMatchComplete() {
     this.matchesCompleted++;
     if (this.matchesCompleted % this.MATCHES_PER_AD === 0) {
-      this.triggerBreak('next', 'match_end_interstitial');
+      this.showInterstitial();
     }
   }
 };
@@ -1477,7 +1482,6 @@ function update() {
   animTick += 0.08;
   if (shakeTime > 0) shakeTime--;
 
-  // Smooth velocity decay so both players keep strong swipe power
   bottomPlayer.vx *= 0.65;
   bottomPlayer.vy *= 0.65;
 
